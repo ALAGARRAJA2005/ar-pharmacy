@@ -1,0 +1,78 @@
+const path = require('path');
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const morgan = require('morgan');
+const rateLimit = require('express-rate-limit');
+
+const authRoutes = require('./routes/authRoutes');
+const productRoutes = require('./routes/productRoutes');
+const uploadRoutes = require('./routes/uploadRoutes');
+const cartRoutes = require('./routes/cartRoutes');
+const orderRoutes = require('./routes/orderRoutes');
+const adminOrderRoutes = require('./routes/adminOrderRoutes');
+const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
+
+function createApp() {
+  const app = express();
+
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
+  app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
+  app.use(
+    cors({
+      origin: process.env.CLIENT_ORIGIN === '*' || !process.env.CLIENT_ORIGIN
+        ? '*'
+        : process.env.CLIENT_ORIGIN.split(',').map((s) => s.trim()),
+      credentials: false,
+    })
+  );
+
+  if (process.env.NODE_ENV !== 'test') {
+    app.use(morgan('dev'));
+  }
+
+  app.use(express.json({ limit: '2mb' }));
+  app.use(express.urlencoded({ extended: true }));
+
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 100,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many authentication attempts. Please try again shortly.' },
+  });
+
+  app.get('/', (req, res) => {
+    res.json({
+      service: 'AR Pharmacy API',
+      status: 'running',
+      health: '/api/health',
+    });
+  });
+
+  app.get('/api/health', (req, res) => {
+    res.json({
+      status: 'ok',
+      service: 'AR Pharmacy API',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.use('/api/auth', authLimiter, authRoutes);
+  app.use('/api/products', productRoutes);
+  app.use('/api/upload', uploadRoutes);
+  app.use('/api/cart', cartRoutes);
+  app.use('/api/orders', orderRoutes);
+  app.use('/api/admin', adminOrderRoutes);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
+
+module.exports = { createApp };

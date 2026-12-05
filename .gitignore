@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env*.local
+.expo/
+uploads/
+dist/
+web-build/
+*.tsbuildinfo
+.DS_Store
