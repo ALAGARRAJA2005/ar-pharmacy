@@ -27,7 +27,8 @@
       },
       "permissions": [
         "INTERNET",
-        "VIBRATE"
+        "VIBRATE",
+        "POST_NOTIFICATIONS"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -39,6 +40,13 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow AR Pharmacy Admin to select product images to upload."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#0B5335"
         }
       ]
     ]

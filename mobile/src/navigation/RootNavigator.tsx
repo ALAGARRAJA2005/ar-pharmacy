@@ -15,11 +15,16 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Notifications from 'expo-notifications';
 
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { apiClient } from '../services/apiClient';
 import { getSocket } from '../services/socket';
+import {
+  initOrderNotifications,
+  triggerOrderNotification,
+} from '../services/notifications';
 import { COLORS } from '../theme/theme';
 import { Order } from '../types';
 
@@ -125,6 +130,26 @@ function OrdersStackNavigator() {
 
 function UserTabNavigator() {
   const { cart } = useCart();
+
+  useEffect(() => {
+    initOrderNotifications();
+    const socket = getSocket();
+    if (!socket) return;
+
+    const onOrderUpdated = ({ order }: { order: Order }) => {
+      if (!order?._id) return;
+      triggerOrderNotification({
+        title: `Order Update • ${order.orderNumber}`,
+        body: `Your order status is now: ${order.status}`,
+        data: { orderId: order._id },
+      });
+    };
+
+    socket.on('order:updated', onOrderUpdated);
+    return () => {
+      socket.off('order:updated', onOrderUpdated);
+    };
+  }, []);
 
   return (
     <UserTabs.Navigator
@@ -248,6 +273,11 @@ function AdminTabNavigator({
     } catch {
       // Vibration may not be available on web
     }
+    triggerOrderNotification({
+      title: `New COD Order • ${order.orderNumber}`,
+      body: `${order.shippingAddress?.fullName || 'Customer'} ordered ₹${order.totalAmount.toFixed(2)}`,
+      data: { orderId: order._id },
+    });
   }, []);
 
   const syncOrders = useCallback(async () => {
@@ -274,8 +304,22 @@ function AdminTabNavigator({
   }, [notifyNewOrder]);
 
   useEffect(() => {
+    initOrderNotifications();
     syncOrders();
     const interval = setInterval(syncOrders, 12000);
+
+    const responseSub = Notifications.addNotificationResponseReceivedListener(
+      (response) => {
+        const orderId = response.notification.request.content.data?.orderId as
+          | string
+          | undefined;
+        if (orderId) {
+          setBannerOrder(null);
+          setUnreadOrders(0);
+          onNavigateToOrder({ _id: orderId } as Order);
+        }
+      }
+    );
 
     const socket = getSocket();
     const onOrderCreated = ({ order }: { order: Order }) => {
@@ -290,11 +334,12 @@ function AdminTabNavigator({
 
     return () => {
       clearInterval(interval);
+      responseSub.remove();
       if (socket) {
         socket.off('order:created', onOrderCreated);
       }
     };
-  }, [syncOrders, notifyNewOrder]);
+  }, [syncOrders, notifyNewOrder, onNavigateToOrder]);
 
   return (
     <View style={{ flex: 1 }}>
