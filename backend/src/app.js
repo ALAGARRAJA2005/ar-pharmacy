@@ -51,7 +51,17 @@ function createApp() {
       service: 'AR Pharmacy API',
       status: 'running',
       health: '/api/health',
+      privacyPolicy: '/privacy-policy',
+      deleteAccount: '/delete-account',
     });
+  });
+
+  app.get('/privacy-policy', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'privacy-policy.html'));
+  });
+
+  app.get('/delete-account', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'delete-account.html'));
   });
 
   app.get('/api/health', (req, res) => {

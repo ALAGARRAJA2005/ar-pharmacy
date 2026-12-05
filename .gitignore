@@ -6,4 +6,5 @@ uploads/
 dist/
 web-build/
 *.tsbuildinfo
+*.aab
 .DS_Store
