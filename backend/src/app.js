@@ -13,8 +13,9 @@ const orderRoutes = require('./routes/orderRoutes');
 const adminOrderRoutes = require('./routes/adminOrderRoutes');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
-function createApp() {
+function createApp(options = {}) {
   const app = express();
+  const { ensureDbReady } = options;
 
   app.use(
     helmet({
@@ -71,6 +72,17 @@ function createApp() {
       timestamp: new Date().toISOString(),
     });
   });
+
+  if (typeof ensureDbReady === 'function') {
+    app.use('/api', async (req, res, next) => {
+      try {
+        await ensureDbReady();
+        return next();
+      } catch (err) {
+        return next(err);
+      }
+    });
+  }
 
   app.use('/api/auth', authLimiter, authRoutes);
   app.use('/api/products', productRoutes);

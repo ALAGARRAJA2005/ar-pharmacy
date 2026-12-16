@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { SupportCard } from '../../components/SupportBar';
+import { sendTestNotification } from '../../services/notifications';
 import { COLORS } from '../../theme/theme';
 
 export function ProfileScreen() {
@@ -113,6 +114,14 @@ export function ProfileScreen() {
           title="Customer Support & Pharmacist Help"
           subtitle="WhatsApp chat or call 9843484535 for any doubts"
         />
+
+        <TouchableOpacity
+          style={styles.testNotifBtn}
+          onPress={sendTestNotification}
+        >
+          <Ionicons name="notifications-outline" size={20} color={COLORS.primary} />
+          <Text style={styles.testNotifText}>Test Order Status Notification</Text>
+        </TouchableOpacity>
 
         <TouchableOpacity style={[styles.logoutBtn, { marginTop: 14 }]} onPress={signOut}>
           <Ionicons name="log-out-outline" size={20} color={COLORS.danger} />
@@ -220,6 +229,23 @@ const styles = StyleSheet.create({
   saveText: {
     color: '#FFFFFF',
     fontSize: 15,
+    fontWeight: '700',
+  },
+  testNotifBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: COLORS.primaryLight,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    marginTop: 14,
+  },
+  testNotifText: {
+    color: COLORS.primary,
+    fontSize: 14.5,
     fontWeight: '700',
   },
   logoutBtn: {

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE_URL } from '../../config/api';
+import { sendTestNotification } from '../../services/notifications';
 import { COLORS } from '../../theme/theme';
 
 export function AdminAccountScreen() {
@@ -33,6 +34,14 @@ export function AdminAccountScreen() {
           <Text style={styles.infoItem}>• Full order status management access</Text>
           <Text style={styles.apiText}>Connected API: {API_BASE_URL}</Text>
         </View>
+
+        <TouchableOpacity
+          style={styles.testNotifBtn}
+          onPress={sendTestNotification}
+        >
+          <Ionicons name="notifications-outline" size={20} color={COLORS.primary} />
+          <Text style={styles.testNotifText}>Test Order Alert Notification</Text>
+        </TouchableOpacity>
 
         <TouchableOpacity style={styles.logoutBtn} onPress={signOut}>
           <Ionicons name="log-out-outline" size={20} color={COLORS.danger} />
@@ -121,6 +130,23 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.textMuted,
     marginTop: 10,
+  },
+  testNotifBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: COLORS.primaryLight,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    marginBottom: 12,
+  },
+  testNotifText: {
+    color: COLORS.primary,
+    fontSize: 14.5,
+    fontWeight: '700',
   },
   logoutBtn: {
     flexDirection: 'row',

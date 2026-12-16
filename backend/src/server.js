@@ -8,10 +8,25 @@ const { configureCloudinary } = require('./config/cloudinary');
 const { ensureAdminUser } = require('./utils/seedAdmin');
 const { createApp } = require('./app');
 
-async function startServer() {
-  await connectDB();
-  console.log('Connected to MongoDB Atlas.');
+let dbReadyPromise = null;
 
+function initDatabase() {
+  if (!dbReadyPromise) {
+    dbReadyPromise = connectDB()
+      .then(async () => {
+        console.log('Connected to MongoDB Atlas.');
+        const admin = await ensureAdminUser();
+        console.log(`Restricted admin account ready: ${admin.email}`);
+      })
+      .catch((err) => {
+        dbReadyPromise = null;
+        throw err;
+      });
+  }
+  return dbReadyPromise;
+}
+
+async function startServer() {
   const cloudinaryReady = configureCloudinary();
   console.log(
     cloudinaryReady
@@ -19,10 +34,7 @@ async function startServer() {
       : 'Cloudinary not configured yet (set CLOUDINARY_* in .env for image uploads).'
   );
 
-  const admin = await ensureAdminUser();
-  console.log(`Restricted admin account ready: ${admin.email}`);
-
-  const app = createApp();
+  const app = createApp({ ensureDbReady: initDatabase });
   const server = http.createServer(app);
 
   const io = new Server(server, {
@@ -57,8 +69,12 @@ async function startServer() {
   app.set('io', io);
 
   const port = Number(process.env.PORT || 5000);
+  // Bind HTTP port immediately so Render health checks pass without cold-start delay
   server.listen(port, '0.0.0.0', () => {
     console.log(`AR Pharmacy API listening on http://0.0.0.0:${port}`);
+    initDatabase().catch((err) => {
+      console.error('Initial MongoDB connection error:', err.message);
+    });
   });
 }
 

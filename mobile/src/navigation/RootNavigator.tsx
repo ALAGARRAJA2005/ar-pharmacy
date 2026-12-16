@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   StyleSheet,
   Vibration,
+  AppState,
 } from 'react-native';
 import {
   NavigationContainer,
@@ -25,6 +26,7 @@ import {
   initOrderNotifications,
   triggerOrderNotification,
 } from '../services/notifications';
+import { BrandLogo } from '../components/BrandLogo';
 import { COLORS } from '../theme/theme';
 import { Order } from '../types';
 
@@ -128,28 +130,94 @@ function OrdersStackNavigator() {
   );
 }
 
-function UserTabNavigator() {
+function UserTabNavigator({
+  onNavigateToOrder,
+}: {
+  onNavigateToOrder: (orderId: string) => void;
+}) {
   const { cart } = useCart();
+  const statusMapRef = useRef<Map<string, string>>(new Map());
+  const initializedRef = useRef(false);
+
+  const notifyOrderUpdate = useCallback((order: Order) => {
+    try {
+      Vibration.vibrate([0, 200, 120, 200]);
+    } catch {
+      // ignore on web
+    }
+    triggerOrderNotification({
+      title: `Order Update • ${order.orderNumber}`,
+      body: `Your order status is now: ${order.status}`,
+      data: { orderId: order._id },
+    });
+  }, []);
+
+  const syncUserOrders = useCallback(async () => {
+    try {
+      const res = await apiClient.get<{ orders: Order[] }>('/orders/my');
+      const orders = res.data.orders || [];
+      if (!initializedRef.current) {
+        orders.forEach((o) => statusMapRef.current.set(o._id, o.status));
+        initializedRef.current = true;
+        return;
+      }
+      for (const order of orders) {
+        const prevStatus = statusMapRef.current.get(order._id);
+        statusMapRef.current.set(order._id, order.status);
+        if (prevStatus && prevStatus !== order.status) {
+          notifyOrderUpdate(order);
+        }
+      }
+    } catch {
+      // ignore transient poll errors
+    }
+  }, [notifyOrderUpdate]);
 
   useEffect(() => {
     initOrderNotifications();
-    const socket = getSocket();
-    if (!socket) return;
+    syncUserOrders();
+    const interval = setInterval(syncUserOrders, 10000);
 
+    const appStateSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        syncUserOrders();
+      }
+    });
+
+    const responseSub = Notifications.addNotificationResponseReceivedListener(
+      (response) => {
+        const orderId = response.notification.request.content.data?.orderId as
+          | string
+          | undefined;
+        if (orderId) {
+          onNavigateToOrder(orderId);
+        }
+      }
+    );
+
+    const socket = getSocket();
     const onOrderUpdated = ({ order }: { order: Order }) => {
       if (!order?._id) return;
-      triggerOrderNotification({
-        title: `Order Update • ${order.orderNumber}`,
-        body: `Your order status is now: ${order.status}`,
-        data: { orderId: order._id },
-      });
+      const prevStatus = statusMapRef.current.get(order._id);
+      statusMapRef.current.set(order._id, order.status);
+      if (prevStatus !== order.status) {
+        notifyOrderUpdate(order);
+      }
     };
 
-    socket.on('order:updated', onOrderUpdated);
+    if (socket) {
+      socket.on('order:updated', onOrderUpdated);
+    }
+
     return () => {
-      socket.off('order:updated', onOrderUpdated);
+      clearInterval(interval);
+      appStateSub.remove();
+      responseSub.remove();
+      if (socket) {
+        socket.off('order:updated', onOrderUpdated);
+      }
     };
-  }, []);
+  }, [syncUserOrders, notifyOrderUpdate, onNavigateToOrder]);
 
   return (
     <UserTabs.Navigator
@@ -306,7 +374,13 @@ function AdminTabNavigator({
   useEffect(() => {
     initOrderNotifications();
     syncOrders();
-    const interval = setInterval(syncOrders, 12000);
+    const interval = setInterval(syncOrders, 8000);
+
+    const appStateSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        syncOrders();
+      }
+    });
 
     const responseSub = Notifications.addNotificationResponseReceivedListener(
       (response) => {
@@ -330,13 +404,16 @@ function AdminTabNavigator({
 
     if (socket) {
       socket.on('order:created', onOrderCreated);
+      socket.on('connect', syncOrders);
     }
 
     return () => {
       clearInterval(interval);
+      appStateSub.remove();
       responseSub.remove();
       if (socket) {
         socket.off('order:created', onOrderCreated);
+        socket.off('connect', syncOrders);
       }
     };
   }, [syncOrders, notifyNewOrder, onNavigateToOrder]);
@@ -458,9 +535,11 @@ export function RootNavigator() {
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: COLORS.background,
+          gap: 18,
         }}
       >
-        <ActivityIndicator size="large" color={COLORS.primary} />
+        <BrandLogo size="lg" showTagline />
+        <ActivityIndicator size="small" color={COLORS.primary} />
       </View>
     );
   }
@@ -479,7 +558,14 @@ export function RootNavigator() {
           }}
         />
       ) : (
-        <UserTabNavigator />
+        <UserTabNavigator
+          onNavigateToOrder={(orderId) => {
+            navigationRef.navigate('OrdersTab', {
+              screen: 'OrderTracking',
+              params: { orderId },
+            });
+          }}
+        />
       )}
     </NavigationContainer>
   );

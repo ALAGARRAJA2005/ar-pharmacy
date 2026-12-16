@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SplashScreen from 'expo-splash-screen';
+import { API_URL } from '../config/api';
 import { apiClient, TOKEN_STORAGE_KEY, extractErrorMessage } from '../services/apiClient';
 import { connectSocket, disconnectSocket } from '../services/socket';
 import { Address, User } from '../types';
@@ -47,6 +49,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
+
+    // Wake up Render free-tier server immediately when the app opens
+    fetch(`${API_URL}/health`).catch(() => {});
+
     async function restoreSession() {
       try {
         const storedToken = await AsyncStorage.getItem(TOKEN_STORAGE_KEY);
@@ -59,10 +65,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(res.data.user);
           connectSocket(storedToken);
         }
-      } catch {
-        await AsyncStorage.removeItem(TOKEN_STORAGE_KEY);
+      } catch (err) {
+        // Only clear token on explicit 401/403 auth failure, not transient server wake-up errors
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 401 || status === 403) {
+          await AsyncStorage.removeItem(TOKEN_STORAGE_KEY);
+        }
       } finally {
-        if (mounted) setInitializing(false);
+        if (mounted) {
+          setInitializing(false);
+          SplashScreen.hideAsync().catch(() => {});
+        }
       }
     }
     restoreSession();

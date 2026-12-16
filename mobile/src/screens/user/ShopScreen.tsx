@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, memo } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
   RefreshControl,
   ScrollView,
   Alert,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,6 +30,77 @@ export type ShopStackParamList = {
 };
 
 type Props = NativeStackScreenProps<ShopStackParamList, 'ShopHome'>;
+
+interface ProductCardProps {
+  item: Product;
+  isAdding: boolean;
+  onPress: (product: Product) => void;
+  onQuickAdd: (product: Product) => void;
+}
+
+const ProductGridCard = memo(function ProductGridCard({
+  item,
+  isAdding,
+  onPress,
+  onQuickAdd,
+}: ProductCardProps) {
+  const outOfStock = item.stock <= 0 || !item.isAvailable;
+  return (
+    <TouchableOpacity
+      style={styles.card}
+      activeOpacity={0.85}
+      onPress={() => onPress(item)}
+    >
+      <View style={styles.imageBox}>
+        <Image
+          source={{ uri: item.imageUrl }}
+          style={styles.productImage}
+          fadeDuration={150}
+        />
+        {item.requiresPrescription ? (
+          <View style={styles.rxBadge}>
+            <Text style={styles.rxText}>Rx</Text>
+          </View>
+        ) : null}
+        {outOfStock ? (
+          <View style={styles.outOverlay}>
+            <Text style={styles.outText}>Out of Stock</Text>
+          </View>
+        ) : null}
+      </View>
+
+      <View style={styles.cardBody}>
+        <Text style={styles.brandText} numberOfLines={1}>
+          {item.brand} • {item.dosageForm}
+        </Text>
+        <Text style={styles.productName} numberOfLines={2}>
+          {item.name}
+        </Text>
+
+        <View style={styles.cardFooter}>
+          <View>
+            <Text style={styles.price}>₹{item.price.toFixed(2)}</Text>
+            <Text style={styles.stockHint}>
+              {outOfStock ? 'Unavailable' : `${item.stock} in stock`}
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.addBtn, outOfStock && styles.addBtnDisabled]}
+            disabled={outOfStock || isAdding}
+            onPress={() => onQuickAdd(item)}
+          >
+            {isAdding ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Ionicons name="add" size={20} color="#FFFFFF" />
+            )}
+          </TouchableOpacity>
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+});
 
 export function ShopScreen({ navigation }: Props) {
   const { user } = useAuth();
@@ -67,72 +139,39 @@ export function ShopScreen({ navigation }: Props) {
     return () => clearTimeout(timer);
   }, [search, selectedCategory, fetchProducts]);
 
-  const handleQuickAdd = async (product: Product) => {
-    try {
-      setAddingId(product._id);
-      await addToCart(product._id, 1);
-      Alert.alert('Added to Cart', `${product.name} added to your cart.`);
-    } catch (err) {
-      Alert.alert('Unable to Add', err instanceof Error ? err.message : 'Try again');
-    } finally {
-      setAddingId(null);
-    }
-  };
+  const handleQuickAdd = useCallback(
+    async (product: Product) => {
+      try {
+        setAddingId(product._id);
+        await addToCart(product._id, 1);
+        Alert.alert('Added to Cart', `${product.name} added to your cart.`);
+      } catch (err) {
+        Alert.alert('Unable to Add', err instanceof Error ? err.message : 'Try again');
+      } finally {
+        setAddingId(null);
+      }
+    },
+    [addToCart]
+  );
 
-  const renderProduct = ({ item }: { item: Product }) => {
-    const outOfStock = item.stock <= 0 || !item.isAvailable;
-    return (
-      <TouchableOpacity
-        style={styles.card}
-        activeOpacity={0.85}
-        onPress={() => navigation.navigate('ProductDetail', { product: item })}
-      >
-        <View style={styles.imageBox}>
-          <Image source={{ uri: item.imageUrl }} style={styles.productImage} />
-          {item.requiresPrescription ? (
-            <View style={styles.rxBadge}>
-              <Text style={styles.rxText}>Rx</Text>
-            </View>
-          ) : null}
-          {outOfStock ? (
-            <View style={styles.outOverlay}>
-              <Text style={styles.outText}>Out of Stock</Text>
-            </View>
-          ) : null}
-        </View>
+  const handleOpenProduct = useCallback(
+    (product: Product) => {
+      navigation.navigate('ProductDetail', { product });
+    },
+    [navigation]
+  );
 
-        <View style={styles.cardBody}>
-          <Text style={styles.brandText} numberOfLines={1}>
-            {item.brand} • {item.dosageForm}
-          </Text>
-          <Text style={styles.productName} numberOfLines={2}>
-            {item.name}
-          </Text>
-
-          <View style={styles.cardFooter}>
-            <View>
-              <Text style={styles.price}>₹{item.price.toFixed(2)}</Text>
-              <Text style={styles.stockHint}>
-                {outOfStock ? 'Unavailable' : `${item.stock} in stock`}
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              style={[styles.addBtn, outOfStock && styles.addBtnDisabled]}
-              disabled={outOfStock || addingId === item._id}
-              onPress={() => handleQuickAdd(item)}
-            >
-              {addingId === item._id ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Ionicons name="add" size={20} color="#FFFFFF" />
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </TouchableOpacity>
-    );
-  };
+  const renderProduct = useCallback(
+    ({ item }: { item: Product }) => (
+      <ProductGridCard
+        item={item}
+        isAdding={addingId === item._id}
+        onPress={handleOpenProduct}
+        onQuickAdd={handleQuickAdd}
+      />
+    ),
+    [addingId, handleOpenProduct, handleQuickAdd]
+  );
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -192,6 +231,13 @@ export function ShopScreen({ navigation }: Props) {
           columnWrapperStyle={styles.gridRow}
           contentContainerStyle={styles.listContent}
           renderItem={renderProduct}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          updateCellsBatchingPeriod={40}
+          removeClippedSubviews={Platform.OS === 'android'}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
