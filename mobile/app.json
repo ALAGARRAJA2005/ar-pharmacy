@@ -2,7 +2,7 @@
   "expo": {
     "name": "AR Pharmacy",
     "slug": "ar-pharmacy",
-    "version": "1.0.2",
+    "version": "1.0.8",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "com.arpharmacy.app",
-      "versionCode": 3,
+      "versionCode": 8,
       "icon": "./assets/icon.png",
       "adaptiveIcon": {
         "backgroundColor": "#F4F7F5",
